@@ -39,6 +39,17 @@ func validateSessionCookieMinimal(o *options.Options) []string {
 	return msgs
 }
 
+func validateSessionPolicy(o *options.Options) []string {
+	msgs := []string{}
+	if o.Session.Policy.MaxConcurrentSessions < 0 {
+		msgs = append(msgs, "session_max_concurrent_sessions must be greater than or equal to 0")
+	}
+	if o.Session.Policy.DeviceCookieExpiration < 0 {
+		msgs = append(msgs, "session_device_cookie_expire must be greater than or equal to 0")
+	}
+	return msgs
+}
+
 // validateRedisSessionStore builds a Redis Client from the options and
 // attempts to connect, Set, Get and Del a random health check key
 func validateRedisSessionStore(o *options.Options) []string {

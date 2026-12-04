@@ -38,6 +38,7 @@ import (
 	internaloidc "github.com/oauth2-proxy/oauth2-proxy/v7/pkg/providers/oidc"
 	requestutil "github.com/oauth2-proxy/oauth2-proxy/v7/pkg/requests/util"
 	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/sessions"
+	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/sessions/sessionpolicy"
 	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/upstream"
 	"github.com/oauth2-proxy/oauth2-proxy/v7/providers"
 )
@@ -55,6 +56,10 @@ const (
 	authOnlyPath      = "/auth"
 	userInfoPath      = "/userinfo"
 	staticPathPrefix  = "/static/"
+
+	sessionAdminDevicesPath      = "/session-admin/devices"
+	sessionAdminRevokeDevicePath = "/session-admin/devices/revoke"
+	sessionAdminLimitsPath       = "/session-admin/limits"
 
 	idTokenPlaceholder = "{id_token}"
 )
@@ -97,6 +102,7 @@ type OAuthProxy struct {
 	whitelistDomains     []string
 	provider             providers.Provider
 	sessionStore         sessionsapi.SessionStore
+	sessionPolicy        *sessionpolicy.Store
 	ProxyPrefix          string
 	basicAuthValidator   basic.Validator
 	basicAuthGroups      []string
@@ -127,6 +133,12 @@ func NewOAuthProxy(opts *options.Options, validator func(string) bool) (*OAuthPr
 	if err != nil {
 		return nil, fmt.Errorf("error initialising session store: %v", err)
 	}
+
+	sessionPolicyStore, err := sessionpolicy.NewStore(sessionStore, opts.Session.Policy, &opts.Cookie)
+	if err != nil {
+		return nil, fmt.Errorf("error initialising session policy store: %v", err)
+	}
+	sessionStore = sessionPolicyStore
 
 	var basicAuthValidator basic.Validator
 	if opts.HtpasswdFile != "" {
@@ -231,6 +243,7 @@ func NewOAuthProxy(opts *options.Options, validator func(string) bool) (*OAuthPr
 		ProxyPrefix:          opts.ProxyPrefix,
 		provider:             provider,
 		sessionStore:         sessionStore,
+		sessionPolicy:        sessionPolicyStore,
 		redirectURL:          redirectURL,
 		relativeRedirectURL:  opts.RelativeRedirectURL,
 		apiRoutes:            apiRoutes,
@@ -354,6 +367,12 @@ func (p *OAuthProxy) buildProxySubrouter(s *mux.Router) {
 	// The userinfo and logout endpoints needs to load sessions before handling the request
 	s.Path(userInfoPath).Handler(p.sessionChain.ThenFunc(p.UserInfo))
 	s.Path(signOutPath).Handler(p.sessionChain.ThenFunc(p.SignOut))
+
+	// Session administration endpoints use a separate shared-secret check and do
+	// not require an oauth2-proxy user session.
+	s.Path(sessionAdminDevicesPath).Methods(http.MethodGet).HandlerFunc(p.SessionAdminDevices)
+	s.Path(sessionAdminRevokeDevicePath).Methods(http.MethodPost).HandlerFunc(p.SessionAdminRevokeDevice)
+	s.Path(sessionAdminLimitsPath).Methods(http.MethodPost).HandlerFunc(p.SessionAdminUpdateLimit)
 }
 
 // buildPreAuthChain constructs a chain that should process every request before

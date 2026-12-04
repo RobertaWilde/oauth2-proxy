@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid68096",
+  "B": "/home/dev/feedback/uid68096",
+  "sha": "754e562464f7fdfdf92e54d4fa9730917185e8a7",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "oauth2-proxy",
+    "repo": "oauth2-proxy",
+    "sha": "754e562464f7fdfdf92e54d4fa9730917185e8a7"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "oauth2-proxy",
+    "cloneUrl": "https://github.com/RobertaWilde/oauth2-proxy.git"
+  },
+  "at": "2026-12-04T18:14:39.094Z"
+}

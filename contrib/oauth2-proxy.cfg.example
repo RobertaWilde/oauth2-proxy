@@ -106,3 +106,15 @@
 # cookie_refresh = ""
 # cookie_secure = true
 # cookie_httponly = true
+
+## Session concurrency, device revocation and audit
+## Maximum active sessions per account; 0 disables automatic oldest eviction.
+# session_max_concurrent_sessions = 10
+## Stable device identifier sources used by the revocation API.
+# session_device_id_header = "X-Device-ID"
+# session_device_id_cookie = "_oauth2_proxy_device"
+# session_device_cookie_expire = "168h"
+## Required bearer token for /oauth2/session-admin/*; empty disables the API.
+# session_admin_token = ""
+## Optional JSONL audit file for session.evicted and session.revoked events.
+# session_audit_log_file = ""

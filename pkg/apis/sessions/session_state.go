@@ -32,10 +32,17 @@ type SessionState struct {
 	// Additional claims
 	AdditionalClaims map[string]interface{} `msgpack:"ac,omitempty"`
 
+	// SessionPolicy fields maintain the account-session-device-last-active index.
+	// They are optional and omitted for sessions created by older versions.
+	SessionID    string     `msgpack:"sid,omitempty"`
+	DeviceID     string     `msgpack:"did,omitempty"`
+	LastActiveAt *time.Time `msgpack:"la,omitempty"`
+
 	// Internal helpers, not serialized
-	Clock     func() time.Time `msgpack:"-"` // override for time.Now, for testing
-	Lock      Lock             `msgpack:"-"`
-	Refreshed bool             `msgpack:"-"` // indicates whether the session was refreshed
+	Clock      func() time.Time `msgpack:"-"` // override for time.Now, for testing
+	Lock       Lock             `msgpack:"-"`
+	Refreshed  bool             `msgpack:"-"` // indicates whether the session was refreshed
+	StorageKey string           `msgpack:"-"` // backend-specific key, e.g. persistence ticket ID
 }
 
 func (s *SessionState) now() time.Time {

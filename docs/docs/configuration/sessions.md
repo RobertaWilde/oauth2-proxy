@@ -97,3 +97,85 @@ Note that flags `--redis-use-sentinel=true` and `--redis-use-cluster=true` are m
 Note, if Redis timeout option is set to non-zero, the `--redis-connection-idle-timeout` 
 must be less than [Redis timeout option](https://redis.io/docs/reference/clients/#client-timeouts). For example: if either redis.conf includes 
 `timeout 15` or using `CONFIG SET timeout 15` the `--redis-connection-idle-timeout` must be at least `--redis-connection-idle-timeout=14`
+
+### Concurrent Session Limits and Device Revocation
+
+The session policy layer maintains an in-memory
+`account -> session -> device -> last-active` index beside the existing cookie or
+Redis session store. Session records use optional `session_id`, `device_id` and
+`last_active_at` fields in `SessionState`; older sessions continue to decode
+without migration.
+
+Configure a per-account concurrency limit with:
+
+```shell
+oauth2-proxy \
+  --session-store-type=redis \
+  --redis-connection-url=redis://localhost:6379 \
+  --session-max-concurrent-sessions=10 \
+  --session-device-id-header=X-Device-ID \
+  --session-device-id-cookie=_oauth2_proxy_device \
+  --session-admin-token="$(openssl rand -hex 32)" \
+  --session-audit-log-file=/var/log/oauth2-proxy/session-audit.jsonl
+```
+
+`--session-max-concurrent-sessions=0` (the default) disables automatic
+concurrency trimming so existing deployments keep their current behavior. A
+positive limit is enforced after a new session is saved: the new login is never
+rejected because of the limit, and the oldest excess sessions are evicted.
+Ordering is by `last_active_at`, then `created_at`, then index insertion
+sequence and session ID. Equal last-active times therefore have a deterministic
+order rather than depending on Go map iteration.
+
+Device identity is resolved from the persisted session field, the configured
+device header (`X-Device-ID` by default), or the persistent device cookie
+(`_oauth2_proxy_device` by default). The proxy assigns a random device cookie
+when a login does not already provide one. Multiple sessions on the same device
+are indexed independently and can be revoked together.
+
+The administration API is mounted under the normal proxy prefix (`/oauth2` by
+default) and requires the configured token in `Authorization: Bearer <token>` or
+`X-Session-Admin-Token`. When `--session-admin-token` is empty, these routes
+return 404.
+
+List the current index:
+
+```shell
+curl -H "Authorization: Bearer $SESSION_ADMIN_TOKEN" \
+  'https://proxy.example.com/oauth2/session-admin/devices?account=alice@example.com'
+```
+
+Revoke one device for one account (omit `account` to revoke that device across
+all indexed accounts):
+
+```shell
+curl -X POST \
+  -H "Authorization: Bearer $SESSION_ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"account":"alice@example.com","device_id":"lost-phone","reason":"device reported lost","actor":"oncall"}' \
+  https://proxy.example.com/oauth2/session-admin/devices/revoke
+```
+
+Lower the runtime limit and immediately trim all indexed accounts using
+oldest-first eviction. Setting `max_sessions_per_account` to `0` with
+`prune=true` removes all currently indexed sessions:
+
+```shell
+curl -X POST \
+  -H "Authorization: Bearer $SESSION_ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"max_sessions_per_account":3,"prune":true}' \
+  https://proxy.example.com/oauth2/session-admin/limits
+```
+
+Every eviction and device/session revocation emits a structured audit event
+containing the event type, timestamp, account, device, session IDs, count,
+reason, operator/request ID and result. Events are written as JSON through the
+standard logger unless `--session-audit-log-file` is configured, in which case
+they are appended as JSONL.
+
+The index and revocation tombstones are local to an oauth2-proxy process. With
+the Redis store, revocation also deletes the known backend session key. In a
+multi-replica deployment, call the administration API on each replica (or put
+an authenticated admin gateway in front of all replicas) so every process's
+local index is updated.

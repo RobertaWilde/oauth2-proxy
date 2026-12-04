@@ -1,10 +1,13 @@
 package options
 
+import "time"
+
 // SessionOptions contains configuration options for the SessionStore providers.
 type SessionOptions struct {
-	Type   string             `flag:"session-store-type" cfg:"session_store_type"`
-	Cookie CookieStoreOptions `cfg:",squash"`
-	Redis  RedisStoreOptions  `cfg:",squash"`
+	Type   string               `flag:"session-store-type" cfg:"session_store_type"`
+	Cookie CookieStoreOptions   `cfg:",squash"`
+	Redis  RedisStoreOptions    `cfg:",squash"`
+	Policy SessionPolicyOptions `cfg:",squash"`
 }
 
 // CookieSessionStoreType is used to indicate the CookieSessionStore should be
@@ -42,5 +45,38 @@ func sessionOptionsDefaults() SessionOptions {
 		Cookie: CookieStoreOptions{
 			Minimal: false,
 		},
+		Policy: SessionPolicyOptions{
+			DeviceIDHeader: "X-Device-ID",
+			DeviceIDCookie: "_oauth2_proxy_device",
+		},
 	}
+}
+
+// SessionPolicyOptions configures per-account session concurrency, device
+// identity, targeted revocation and audit events.
+type SessionPolicyOptions struct {
+	// MaxConcurrentSessions is the maximum number of active sessions retained
+	// for one account. Zero disables automatic concurrency trimming. Positive
+	// values always make room for a newly saved session by evicting oldest.
+	MaxConcurrentSessions int `flag:"session-max-concurrent-sessions" cfg:"session_max_concurrent_sessions"`
+
+	// DeviceIDHeader is the trusted-ish client-supplied device identifier header.
+	// An empty value disables header-based device identity.
+	DeviceIDHeader string `flag:"session-device-id-header" cfg:"session_device_id_header"`
+
+	// DeviceIDCookie is the proxy-assigned persistent device identifier cookie.
+	// An empty value disables the cookie.
+	DeviceIDCookie string `flag:"session-device-id-cookie" cfg:"session_device_id_cookie"`
+
+	// AdminToken protects the session administration/revocation HTTP API.
+	// When empty, the administrative routes are not available.
+	AdminToken string `flag:"session-admin-token" cfg:"session_admin_token"`
+
+	// AuditLogFile optionally writes JSONL session audit events to a file.
+	// When empty, audit events are written through the standard logger.
+	AuditLogFile string `flag:"session-audit-log-file" cfg:"session_audit_log_file"`
+
+	// DeviceCookieExpiration controls the persistent device cookie lifetime.
+	// Zero uses the configured session cookie expiration.
+	DeviceCookieExpiration time.Duration `flag:"session-device-cookie-expire" cfg:"session_device_cookie_expire"`
 }

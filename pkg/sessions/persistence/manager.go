@@ -48,6 +48,7 @@ func (m *Manager) Save(rw http.ResponseWriter, req *http.Request, s *sessions.Se
 	if err != nil {
 		return err
 	}
+	s.StorageKey = tckt.id
 
 	return tckt.setCookie(rw, req, s)
 }
@@ -60,12 +61,24 @@ func (m *Manager) Load(req *http.Request) (*sessions.SessionState, error) {
 		return nil, err
 	}
 
-	return tckt.loadSession(
+	session, err := tckt.loadSession(
 		func(key string) ([]byte, error) {
 			return m.Store.Load(req.Context(), key)
 		},
 		m.Store.Lock,
 	)
+	if err != nil {
+		return nil, err
+	}
+	session.StorageKey = tckt.id
+	return session, nil
+}
+
+// ClearStorageKey removes a session directly from the persistence backend by
+// its ticket key. It is used by session policy revocation without requiring a
+// caller request cookie.
+func (m *Manager) ClearStorageKey(ctx context.Context, key string) error {
+	return m.Store.Clear(ctx, key)
 }
 
 // Clear clears any saved session information for a given ticket cookie.
