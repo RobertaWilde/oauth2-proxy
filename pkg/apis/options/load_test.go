@@ -56,6 +56,7 @@ var _ = Describe("Load", func() {
 			Cookie:                   cookieDefaults(),
 			Session:                  sessionOptionsDefaults(),
 			Templates:                templatesDefaults(),
+			Fingerprint:              fingerprintDefaults(),
 			SkipAuthPreflight:        false,
 			Logging:                  loggingDefaults(),
 		},

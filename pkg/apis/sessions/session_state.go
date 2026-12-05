@@ -7,6 +7,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/encryption"
 	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/util"
 	"github.com/pierrec/lz4/v4"
@@ -17,6 +18,10 @@ import (
 type SessionState struct {
 	CreatedAt *time.Time `msgpack:"ca,omitempty"`
 	ExpiresOn *time.Time `msgpack:"eo,omitempty"`
+
+	// ID is the stable identifier of this session. It is generated lazily on
+	// first use and used as the key of the fingerprint drift table.
+	ID string `msgpack:"id,omitempty"`
 
 	AccessToken  string `msgpack:"at,omitempty"`
 	IDToken      string `msgpack:"it,omitempty"`
@@ -32,6 +37,11 @@ type SessionState struct {
 	// Additional claims
 	AdditionalClaims map[string]interface{} `msgpack:"ac,omitempty"`
 
+	// Fingerprint holds the persisted device fingerprint state used for
+	// stability grading and drift tolerance. Nil means fingerprinting has not
+	// run for this session yet.
+	Fingerprint *FingerprintState `msgpack:"fp,omitempty"`
+
 	// Internal helpers, not serialized
 	Clock     func() time.Time `msgpack:"-"` // override for time.Now, for testing
 	Lock      Lock             `msgpack:"-"`
@@ -43,6 +53,25 @@ func (s *SessionState) now() time.Time {
 		return s.Clock()
 	}
 	return time.Now()
+}
+
+// EnsureID returns the session identifier, generating and assigning one on
+// first use. The generated ID is persisted with the session so it remains
+// stable across requests and proxy restarts.
+func (s *SessionState) EnsureID() string {
+	if s.ID == "" {
+		s.ID = uuid.NewString()
+	}
+	return s.ID
+}
+
+// EnsureFingerprint returns the persisted fingerprint state, initialising an
+// empty one on first use.
+func (s *SessionState) EnsureFingerprint() *FingerprintState {
+	if s.Fingerprint == nil {
+		s.Fingerprint = NewFingerprintState()
+	}
+	return s.Fingerprint
 }
 
 func (s *SessionState) ObtainLock(ctx context.Context, expiration time.Duration) error {

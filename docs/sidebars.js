@@ -67,6 +67,7 @@ const sidebars = {
           ],
         },
         'configuration/session_storage',
+        'configuration/fingerprint',
         'configuration/tls',
         'configuration/alpha-config',
       ],

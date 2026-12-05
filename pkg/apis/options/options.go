@@ -36,10 +36,11 @@ type Options struct {
 	HtpasswdFile            string   `flag:"htpasswd-file" cfg:"htpasswd_file"`
 	HtpasswdUserGroups      []string `flag:"htpasswd-user-group" cfg:"htpasswd_user_groups"`
 
-	Cookie    Cookie         `cfg:",squash"`
-	Session   SessionOptions `cfg:",squash"`
-	Logging   Logging        `cfg:",squash"`
-	Templates Templates      `cfg:",squash"`
+	Cookie      Cookie             `cfg:",squash"`
+	Session     SessionOptions     `cfg:",squash"`
+	Logging     Logging            `cfg:",squash"`
+	Templates   Templates          `cfg:",squash"`
+	Fingerprint FingerprintOptions `cfg:",squash"`
 
 	// Not used in the legacy config, name not allowed to match an external key (upstreams)
 	// TODO(JoelSpeed): Rename when legacy config is removed
@@ -109,6 +110,7 @@ func NewOptions() *Options {
 		Cookie:                   cookieDefaults(),
 		Session:                  sessionOptionsDefaults(),
 		Templates:                templatesDefaults(),
+		Fingerprint:              fingerprintDefaults(),
 		SkipAuthPreflight:        false,
 		Logging:                  loggingDefaults(),
 	}
@@ -167,6 +169,7 @@ func NewFlagSet() *pflag.FlagSet {
 	flagSet.AddFlagSet(cookieFlagSet())
 	flagSet.AddFlagSet(loggingFlagSet())
 	flagSet.AddFlagSet(templatesFlagSet())
+	flagSet.AddFlagSet(fingerprintFlagSet())
 
 	return flagSet
 }

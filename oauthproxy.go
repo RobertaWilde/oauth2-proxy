@@ -28,6 +28,7 @@ import (
 	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/authentication/basic"
 	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/cookies"
 	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/encryption"
+	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/fingerprint"
 	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/proxyhttp"
 	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/util"
 	"github.com/oauth2-proxy/oauth2-proxy/v7/pkg/version"
@@ -210,7 +211,7 @@ func NewOAuthProxy(opts *options.Options, validator func(string) bool) (*OAuthPr
 	if err != nil {
 		return nil, fmt.Errorf("could not build pre-auth chain: %v", err)
 	}
-	sessionChain := buildSessionChain(opts, provider, sessionStore, basicAuthValidator)
+	sessionChain := buildSessionChain(opts, provider, sessionStore, basicAuthValidator, trustedProxies)
 	headersChain, err := buildHeadersChain(opts)
 	if err != nil {
 		return nil, fmt.Errorf("could not build headers chain: %v", err)
@@ -409,7 +410,7 @@ func buildTrustedProxyNetSet(opts *options.Options) (*ip.NetSet, error) {
 	return ip.ParseNetSet(trustedProxyIPs)
 }
 
-func buildSessionChain(opts *options.Options, provider providers.Provider, sessionStore sessionsapi.SessionStore, validator basic.Validator) alice.Chain {
+func buildSessionChain(opts *options.Options, provider providers.Provider, sessionStore sessionsapi.SessionStore, validator basic.Validator, trustedProxies *ip.NetSet) alice.Chain {
 	chain := alice.New()
 
 	if opts.SkipJwtBearerTokens {
@@ -436,6 +437,27 @@ func buildSessionChain(opts *options.Options, provider providers.Provider, sessi
 		RefreshSession:  provider.RefreshSession,
 		ValidateSession: provider.ValidateSession,
 	}))
+
+	if opts.Fingerprint.Enabled {
+		engine := fingerprint.NewEngine(fingerprint.Config{
+			MinStabilityScore: opts.Fingerprint.MinStabilityScore,
+			DriftWindow:       opts.Fingerprint.DriftWindow,
+			MaxDriftPerWindow: opts.Fingerprint.MaxDriftPerWindow,
+			MaxHistory:        opts.Fingerprint.MaxDriftHistory,
+		})
+		extractor := fingerprint.NewDefaultExtractor(
+			opts.GetRealClientIPParser(),
+			trustedProxies,
+		)
+		registry := fingerprint.NewRegistry(opts.Fingerprint.MaxRegistryRows)
+
+		chain = chain.Append(middleware.NewFingerprintGuard(&middleware.FingerprintGuardOptions{
+			Engine:       engine,
+			Extractor:    extractor,
+			Registry:     registry,
+			SessionStore: sessionStore,
+		}))
+	}
 
 	return chain
 }
